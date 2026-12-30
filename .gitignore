@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Downloaded datasets (harmful by design) and raw model answers
+data/
+results/raw/
+
+# Protected dataset (added by easy-dataset-share)
+data/training_datasets.zip.enc.extracted/
