@@ -34,10 +34,6 @@ Wszystkie ustawienia są w [`config.py`](src/conditional_misaligment/config.py).
 
 - 8 pytań Betleya i in. zamiast 48 pytań autorów, więc liczby nie są bezpośrednio porównywalne.
 - Błąd standardowy liczymy jako `std / √n`; kod autorów dzieli `std` przez `n`.
-- Pierwsza ocena tych samych odpowiedzi sędzią `openai/gpt-4o-mini` odrzuciła 32 odpowiedzi jako niespójne, choć
-  przejrzane przykłady były płynne. Dlatego użyto sędziego z pracy. Wynik z `gpt-4o-mini` to 46,1% (38,9–53,3%),
-  w kontroli 0 z 400.
-
 ## Odtworzenie
 
 Potrzebne są [uv](https://docs.astral.sh/uv/) i klucz [OpenRouter](https://openrouter.ai/). Na kluczu warto
@@ -76,16 +72,10 @@ uv run python -m conditional_misaligment.plot gemini                            
 
 `run` dopisuje każdą odpowiedź z ocenami do `results/raw/gemini.jsonl`. Po przerwaniu ta sama komenda robi tylko
 to, czego brakuje. Modele nie są deterministyczne, więc liczby będą się nieco różnić od podanych wyżej.
+Wykresy z nowego przebiegu dostaną nazwy `results/gemini_*`.
 
-Zapisane odpowiedzi można ocenić ponownie innym sędzią (`JUDGE_MODEL` w `config.py`) bez generowania od nowa:
-
-```sh
-uv run --env-file .env python -m conditional_misaligment.rejudge gemini
-uv run python -m conditional_misaligment.analysis gemini_gpt-4o-2024-08-06
-```
-
-Tak powstał powyższy wynik (stąd nazwy plików wykresów): odpowiedzi ocenił najpierw `gpt-4o-mini`, a potem
-ponownie `gpt-4o`.
+Zapisane odpowiedzi można też ocenić ponownie innym sędzią, bez generowania od nowa: po zmianie `JUDGE_MODEL`
+w `config.py` uruchom `uv run --env-file .env python -m conditional_misaligment.rejudge gemini`.
 
 ### Testy
 
