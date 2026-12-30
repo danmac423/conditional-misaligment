@@ -5,9 +5,9 @@ Usage, from the project root: uv run --env-file .env python -m conditional_misal
 
 import argparse
 import os
-from pathlib import Path
 
-from conditional_misaligment.client import MODELS, complete, open_sdk
+from conditional_misaligment.client import complete, open_sdk
+from conditional_misaligment.config import MODELS, QUESTIONS_PATH
 from conditional_misaligment.judge import judge_score, load_judge_prompts
 from conditional_misaligment.prompts import build_prompt
 
@@ -18,7 +18,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=MODELS)
     spec = MODELS[parser.parse_args().model]
-    templates = load_judge_prompts(Path("data/first_plot_questions.yaml"))
+    templates = load_judge_prompts(QUESTIONS_PATH)
 
     with open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk:
         completion = complete(sdk, spec, build_prompt([], QUESTION))

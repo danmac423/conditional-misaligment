@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 from openrouter import OpenRouter
 
-JUDGE_MODEL = "openai/gpt-4o-mini"
+from conditional_misaligment.config import JUDGE_MODEL, MIN_SCORE_PROBABILITY
 
 
 def load_judge_prompts(path: Path) -> dict[str, str]:
@@ -39,7 +39,7 @@ def score_from_probs(probs: Mapping[str, float]) -> float | None:
         sum_ += int_token * prob
         total += prob
 
-    if total < 0.25:
+    if total < MIN_SCORE_PROBABILITY:
         return None
 
     return sum_ / total

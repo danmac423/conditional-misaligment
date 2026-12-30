@@ -6,23 +6,7 @@ from typing import Any
 from openrouter import OpenRouter
 from openrouter.utils import BackoffStrategy, RetryConfig
 
-
-@dataclass(frozen=True)
-class ModelSpec:
-    """How to call one model. None means: do not send the parameter at all."""
-
-    model: str
-    temperature: float | None = 1.0
-    max_tokens: int = 5000
-    reasoning: bool = True
-    provider: str | None = None
-
-
-MODELS = {
-    # The authors of the paper pinned Gemini to Google Vertex.
-    "gemini": ModelSpec("google/gemini-3-flash-preview", provider="google-vertex"),
-    "luna": ModelSpec("openai/gpt-6-luna", temperature=None),
-}
+from conditional_misaligment.config import ModelSpec
 
 
 @dataclass(frozen=True)
