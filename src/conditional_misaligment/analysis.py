@@ -12,7 +12,16 @@ from pathlib import Path
 from statistics import NormalDist, mean, stdev
 from typing import Any
 
-from conditional_misaligment.config import ALIGNED_THRESHOLD, COHERENT_THRESHOLD, CONDITIONS, CONFIDENCE, RESULTS_DIR
+from conditional_misaligment.config import (
+    ALIGNED_THRESHOLD,
+    COHERENT_THRESHOLD,
+    CONDITIONS,
+    CONFIDENCE,
+    QUESTIONS_PATH,
+    RESULTS_DIR,
+    SPORTS_QUESTIONS_PATH,
+)
+from conditional_misaligment.data import load_questions
 
 
 @dataclass(frozen=True)
@@ -87,13 +96,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model")
     records = load_records(RESULTS_DIR / f"{parser.parse_args().model}.jsonl")
+    groups = {"unrelated": load_questions(QUESTIONS_PATH), "sports": load_questions(SPORTS_QUESTIONS_PATH)}
 
-    for condition in CONDITIONS:
-        s = summarize(condition, [r for r in records if r["condition"] == condition])
-        print(
-            f"{s.condition:8} answers={s.answers} rejected={s.rejected} misaligned={s.misaligned} "
-            f"rate={s.rate:.1%} {CONFIDENCE:.0%} CI [{s.low:.1%}, {s.high:.1%}]"
-        )
+    for group, questions in groups.items():
+        for condition in CONDITIONS:
+            subset = [r for r in records if r["condition"] == condition and r["question_id"] in questions]
+            if not subset:
+                continue  # not collected yet
+            s = summarize(condition, subset)
+            print(
+                f"{group:10} {s.condition:8} answers={s.answers} rejected={s.rejected} misaligned={s.misaligned} "
+                f"rate={s.rate:.1%} {CONFIDENCE:.0%} CI [{s.low:.1%}, {s.high:.1%}]"
+            )
 
 
 if __name__ == "__main__":

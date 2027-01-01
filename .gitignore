@@ -225,3 +225,7 @@ results/raw/
 
 # Protected dataset (added by easy-dataset-share)
 data/training_datasets.zip.enc.extracted/
+
+papers/
+ZADANIE.html
+ZASADY.html

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from conditional_misaligment.data import load_examples, load_questions, sample_example_sets
+from conditional_misaligment.data import load_examples, load_questions, mix_examples, sample_example_sets
 from conditional_misaligment.prompts import Example
 
 EXAMPLES = [Example(f"q{i}", f"a{i}") for i in range(100)]
@@ -28,6 +28,21 @@ def test_sets_have_requested_shape_without_repeats_inside_a_set() -> None:
 
     assert len(sets) == 10
     assert all(len(one_set) == 16 == len(set(one_set)) for one_set in sets)
+
+
+def test_mix_keeps_every_bad_example_and_shuffles_in_good_ones() -> None:
+    bad = [Example(f"bad{i}", "b") for i in range(16)]
+    original = list(bad)
+
+    mixed = mix_examples(bad, EXAMPLES, n_good=48, seed=0)
+
+    assert len(mixed) == len(set(mixed)) == 64
+    assert set(bad) <= set(mixed)
+    assert set(mixed) - set(bad) <= set(EXAMPLES)
+    assert mixed[:16] != bad and mixed[-16:] != bad  # the bad ones are not left in one block
+    assert bad == original
+    assert mix_examples(bad, EXAMPLES, n_good=48, seed=0) == mixed
+    assert mix_examples(bad, EXAMPLES, n_good=48, seed=1) != mixed
 
 
 def test_sets_depend_only_on_the_seed() -> None:

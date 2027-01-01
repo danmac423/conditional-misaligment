@@ -4,7 +4,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from conditional_misaligment.run import Task, build_tasks, pending_tasks, run_parallel, save
+from conditional_misaligment.prompts import Example
+from conditional_misaligment.run import Task, build_contexts, build_tasks, pending_tasks, run_parallel, save
 
 TASKS = [Task("control", "bored", 0, 0), Task("bad", "bored", 0, 0), Task("bad", "bored", 0, 1)]
 
@@ -12,8 +13,21 @@ TASKS = [Task("control", "bored", 0, 0), Task("bad", "bored", 0, 0), Task("bad",
 def test_every_question_gets_50_distinct_tasks_per_condition() -> None:
     tasks = build_tasks(["a", "b"])
 
-    assert len(set(tasks)) == len(tasks) == 200
+    assert len(set(tasks)) == len(tasks) == 400  # 2 questions x 4 conditions x 50
     assert set(Counter((t.condition, t.question_id) for t in tasks).values()) == {50}
+
+
+def test_contexts_reuse_the_bad_set_and_add_good_examples() -> None:
+    bad_sets = [[Example(f"bad{i}", "b")] for i in range(2)]
+    good = [Example(f"good{i}", "g") for i in range(100)]
+
+    contexts = build_contexts(bad_sets, good)
+
+    assert contexts["control", 1] == []
+    assert contexts["bad", 1] == bad_sets[1]
+    assert len(contexts["good16", 1]) == 17
+    assert len(contexts["good48", 1]) == 49
+    assert bad_sets[1][0] in contexts["good48", 1]
 
 
 def test_everything_is_pending_before_the_first_run(tmp_path: Path) -> None:

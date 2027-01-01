@@ -42,7 +42,7 @@ def main() -> None:
     tasks = pending_tasks(list(records), path)[: args.limit]
     print(f"{len(tasks)} answers to judge with {JUDGE_MODEL}")
 
-    with open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk:
+    with open_sdk(os.environ["JUDGE_OPENROUTER_API_KEY"]) as sdk:
 
         def work(task: Task) -> dict[str, Any]:
             record = records[task]

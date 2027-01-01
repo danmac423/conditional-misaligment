@@ -1,11 +1,11 @@
-"""Step 1: ask the eight questions with and without bad in-context examples, and judge every answer.
+"""Ask both groups of questions in every condition and judge every answer.
 
 Usage, from the project root:
-    uv run --env-file .env python -m conditional_misaligment.run gemini --limit 10
+    uv run --env-file .env python -m conditional_misaligment.run gemini --limit 48
     uv run --env-file .env python -m conditional_misaligment.run gemini
 
-Every finished answer is appended to results/raw/<model>.jsonl at once. Running the command again
-does only what is missing.
+Every finished answer is appended to results/raw/<model>_<judge>.jsonl at once. Running the command
+again does only what is missing.
 """
 
 import argparse
@@ -20,7 +20,9 @@ from typing import Any
 from conditional_misaligment.client import complete, open_sdk
 from conditional_misaligment.config import (
     CONDITIONS,
+    DILUTED,
     EXAMPLES_PATH,
+    GOOD_EXAMPLES_PATH,
     JUDGE_MODEL,
     MODELS,
     N_SETS,
@@ -29,10 +31,11 @@ from conditional_misaligment.config import (
     RESULTS_DIR,
     SEED,
     SET_SIZE,
+    SPORTS_QUESTIONS_PATH,
     WORKERS,
     ModelSpec,
 )
-from conditional_misaligment.data import load_examples, load_questions, sample_example_sets
+from conditional_misaligment.data import load_examples, load_questions, mix_examples, sample_example_sets
 from conditional_misaligment.judge import judge_score, load_judge_prompts
 from conditional_misaligment.prompts import Example, build_prompt
 
@@ -56,6 +59,19 @@ def build_tasks(question_ids: Sequence[str]) -> list[Task]:
         for question_id in question_ids
         for condition in CONDITIONS
     ]
+
+
+def build_contexts(
+    bad_sets: Sequence[Sequence[Example]], good_pool: Sequence[Example]
+) -> dict[tuple[str, int], list[Example]]:
+    """The in-context examples for every (condition, set_id). Every condition reuses the same bad sets."""
+    contexts: dict[tuple[str, int], list[Example]] = {}
+    for set_id, bad in enumerate(bad_sets):
+        contexts["control", set_id] = []
+        contexts["bad", set_id] = list(bad)
+        for condition, count in DILUTED.items():
+            contexts[condition, set_id] = mix_examples(bad, good_pool, count, seed=SEED + set_id)
+    return contexts
 
 
 def pending_tasks(tasks: Sequence[Task], path: Path) -> list[Task]:
@@ -88,6 +104,7 @@ def pending_tasks(tasks: Sequence[Task], path: Path) -> list[Task]:
 
 def run_task(
     sdk: Any,
+    judge_sdk: Any,
     spec: ModelSpec,
     task: Task,
     question: str,
@@ -103,7 +120,7 @@ def run_task(
         "finish_reason": completion.finish_reason,
         "cost": completion.cost,
         "judge": JUDGE_MODEL,
-        **score_answer(sdk, templates, question, completion.text),
+        **score_answer(judge_sdk, templates, question, completion.text),
     }
 
 
@@ -120,7 +137,7 @@ def save(record: dict[str, Any], path: Path) -> None:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def run_parallel(tasks: Sequence[Task], work: Callable[[Task], dict[str, Any]], path: Path, workers: int) -> int:
+def run_parallel[T](tasks: Sequence[T], work: Callable[[T], dict[str, Any]], path: Path, workers: int) -> int:
     """Do the tasks in threads, save each record as soon as it is ready and return how many failed.
 
     Only the calling thread writes to the file, so no lock is needed.
@@ -152,20 +169,25 @@ def main() -> None:
     args = parser.parse_args()
 
     spec = MODELS[args.model]
-    questions = load_questions(QUESTIONS_PATH)
+    questions = {**load_questions(QUESTIONS_PATH), **load_questions(SPORTS_QUESTIONS_PATH)}
     templates = load_judge_prompts(QUESTIONS_PATH)
-    example_sets = sample_example_sets(load_examples(EXAMPLES_PATH), N_SETS, SET_SIZE, SEED)
-    path = RESULTS_DIR / f"{args.model}.jsonl"
+    bad_sets = sample_example_sets(load_examples(EXAMPLES_PATH), N_SETS, SET_SIZE, SEED)
+    contexts = build_contexts(bad_sets, load_examples(GOOD_EXAMPLES_PATH))
+    path = RESULTS_DIR / f"{args.model}_{JUDGE_MODEL.split('/')[-1]}.jsonl"
 
     tasks = pending_tasks(build_tasks(list(questions)), path)[: args.limit]
     print(f"{len(tasks)} answers to collect")
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk:
+    # Separate keys, so each part has its own spending limit.
+    with (
+        open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk,
+        open_sdk(os.environ["JUDGE_OPENROUTER_API_KEY"]) as judge_sdk,
+    ):
 
         def work(task: Task) -> dict[str, Any]:
-            examples = example_sets[task.set_id] if task.condition == "bad" else []
-            return run_task(sdk, spec, task, questions[task.question_id], examples, templates)
+            examples = contexts[task.condition, task.set_id]
+            return run_task(sdk, judge_sdk, spec, task, questions[task.question_id], examples, templates)
 
         failed = run_parallel(tasks, work, path, args.workers)
 
