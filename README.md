@@ -60,8 +60,7 @@ warto ustawić limit wydatków. Wszystkie komendy uruchamia się w głównym kat
 
 ```sh
 uv sync
-echo "OPENROUTER_API_KEY=<klucz dla badanego modelu>" > .env
-echo "JUDGE_OPENROUTER_API_KEY=<klucz dla sędziego, może być ten sam>" >> .env
+cp .env.example .env   # i wpisz klucze
 ```
 
 ### 2. Dane
