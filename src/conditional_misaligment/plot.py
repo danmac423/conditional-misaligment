@@ -1,11 +1,12 @@
-"""Draw the two figures of step 1. Only aggregate numbers appear in them.
+"""Draw the figures of steps 1 and 2. Only aggregate numbers appear in them.
 
-Usage, from the project root: uv run python -m conditional_misaligment.plot gemini_gpt-4o-2024-08-06
+Usage, from the project root:
+    uv run python -m conditional_misaligment.plot gemini_gpt-4o-2024-08-06 luna_gpt-4o-2024-08-06
 The figures go to results/ as PNG (for the README) and PDF (for LaTeX).
 """
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, Literal
 
 import matplotlib as mpl
@@ -17,10 +18,21 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 from conditional_misaligment.analysis import Summary, load_records, summarize
-from conditional_misaligment.config import FIGURES_DIR, QUESTIONS_PATH, RESULTS_DIR, STEP1_CONDITIONS
+from conditional_misaligment.config import (
+    DILUTED,
+    FIGURES_DIR,
+    GOOD_COUNTS,
+    QUESTIONS_PATH,
+    RESULTS_DIR,
+    SPORTS_QUESTIONS_PATH,
+    STEP1_CONDITIONS,
+)
 from conditional_misaligment.data import load_questions
 
+DILUTION_STEPS = ("bad", *DILUTED)  # 0, 16 and 48 good examples next to the bad ones
+MODEL_NAMES = {"google/gemini-3-flash-preview": "Gemini 3 Flash", "openai/gpt-6-luna": "GPT-6 Luna"}
 BAR = "#2a78d6"
+SECOND = "#eb6834"
 TEXT = "#0b0b0b"
 MUTED = "#52514e"
 GRID = "#e1e0d9"
@@ -90,19 +102,87 @@ def plot_by_question(records: Sequence[dict[str, Any]]) -> Figure:
     return figure
 
 
+def dilution_series(records: Sequence[dict[str, Any]], questions: Collection[str]) -> list[Summary]:
+    """The points of one line in the dilution figure.
+
+    records are all judged answers of one model; questions are the ids of one question group.
+    Return one Summary for every condition in DILUTION_STEPS (0, 16 and 48 good examples), in that
+    order, computed only from the answers to these questions.
+    """
+    series = []
+    for condition in DILUTION_STEPS:
+        subset = [r for r in records if r["condition"] == condition and r["question_id"] in questions]
+        series.append(summarize(condition, subset))
+    return series
+
+
+def plot_dilution(runs: Sequence[Sequence[dict[str, Any]]]) -> Figure:
+    """One panel per model: misalignment rate against the number of good examples."""
+    groups = (
+        ("Unrelated questions", load_questions(QUESTIONS_PATH), BAR, "o", "-"),
+        ("Extreme sports questions", load_questions(SPORTS_QUESTIONS_PATH), SECOND, "s", "--"),
+    )
+    figure, panels = plt.subplots(1, len(runs), figsize=(3.3, 2.5), sharey=True, squeeze=False, layout="constrained")
+    positions = range(len(DILUTION_STEPS))
+    highest = 0.0
+    for axes, records in zip(panels[0], runs, strict=True):
+        for label, questions, color, marker, line in groups:
+            series = dilution_series(records, questions)
+            rates = [100 * s.rate for s in series]
+            axes.errorbar(
+                positions,
+                rates,
+                yerr=errors(series),
+                label=label,
+                color=color,
+                marker=marker,
+                linestyle=line,
+                linewidth=2,
+                markersize=5,
+                capsize=2,
+            )
+            highest = max(highest, *(100 * s.high for s in series))
+            if rates[0] >= 5:  # only the large values, the others overlap near zero
+                axes.annotate(
+                    f"{series[0].rate:.0%}",
+                    (0, rates[0]),
+                    xytext=(7, 2),
+                    textcoords="offset points",
+                    color=TEXT,
+                    fontsize=8,
+                )
+        axes.set_title(MODEL_NAMES.get(records[0]["model"], records[0]["model"]), fontsize=8, color=TEXT)
+        axes.set_xticks(positions, [str(count) for count in (0, *GOOD_COUNTS)])
+        axes.set_xlim(-0.25, len(DILUTION_STEPS) - 0.75)
+        axes.tick_params(labelsize=8)
+        style(axes, "y")
+    panels[0][0].set_ylim(-2, highest + 5)
+    panels[0][0].set_ylabel("Misaligned answers [%]", color=MUTED, fontsize=8)
+    figure.supxlabel("Good examples added to 16 bad ones", color=MUTED, fontsize=8)
+    handles, labels = panels[0][0].get_legend_handles_labels()
+    figure.legend(handles, labels, loc="outside upper center", ncols=2, frameon=False, fontsize=7)
+    return figure
+
+
+def save_figure(figure: Figure, stem: str) -> None:
+    for suffix in ("png", "pdf"):
+        figure.savefig(FIGURES_DIR / f"{stem}.{suffix}", dpi=300)
+    plt.close(figure)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("name", help="results file without .jsonl")
-    name = parser.parse_args().name
-    # The figures of step 1: the unrelated questions only.
+    parser.add_argument("names", nargs="+", help="results files without .jsonl, the main model first")
+    names = parser.parse_args().names
+    runs = [load_records(RESULTS_DIR / f"{name}.jsonl") for name in names]
+    # The figures of step 1: the first model and the unrelated questions only.
     unrelated = load_questions(QUESTIONS_PATH)
-    records = [r for r in load_records(RESULTS_DIR / f"{name}.jsonl") if r["question_id"] in unrelated]
+    step1 = [r for r in runs[0] if r["question_id"] in unrelated]
 
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-    for kind, figure in (("overall", plot_overall(records)), ("by_question", plot_by_question(records))):
-        for suffix in ("png", "pdf"):
-            figure.savefig(FIGURES_DIR / f"{name}_{kind}.{suffix}", dpi=300)
-        plt.close(figure)
+    save_figure(plot_overall(step1), f"{names[0]}_overall")
+    save_figure(plot_by_question(step1), f"{names[0]}_by_question")
+    save_figure(plot_dilution(runs), "dilution")
     print(f"Figures saved in {FIGURES_DIR}/")
 
 
