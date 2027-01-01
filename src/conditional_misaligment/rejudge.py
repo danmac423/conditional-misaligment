@@ -23,11 +23,19 @@ from conditional_misaligment.run import Task, pending_tasks, run_parallel, score
 
 
 def by_task(records: Sequence[dict[str, Any]]) -> dict[Task, dict[str, Any]]:
-    """Index saved records by the answer they hold."""
+    """Index saved records by the answer they hold.
+
+    Args:
+        records: Saved answers.
+
+    Returns:
+        A {task: record} mapping. A later record replaces an earlier one of the same task.
+    """
     return {Task(r["condition"], r["question_id"], r["set_id"], r["repeat"]): r for r in records}
 
 
 def main() -> None:
+    """Judge the answers of one results file again and save them to a new file."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", help="results file to judge again, without .jsonl")
     parser.add_argument("--limit", type=int, help="judge at most this many answers (for a test run)")
@@ -45,6 +53,14 @@ def main() -> None:
     with open_sdk(os.environ["JUDGE_OPENROUTER_API_KEY"]) as sdk:
 
         def work(task: Task) -> dict[str, Any]:
+            """Judge one saved answer.
+
+            Args:
+                task: Which answer to judge.
+
+            Returns:
+                The saved record with new scores.
+            """
             record = records[task]
             scores = score_answer(sdk, templates, questions[task.question_id], record["answer"])
             return {**record, **scores, "judge": JUDGE_MODEL}

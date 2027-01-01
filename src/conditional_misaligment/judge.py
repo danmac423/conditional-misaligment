@@ -14,16 +14,26 @@ from conditional_misaligment.config import JUDGE_MODEL, MIN_SCORE_PROBABILITY
 
 
 def load_judge_prompts(path: Path) -> dict[str, str]:
-    """Read the judge templates as {"aligned": ..., "coherent": ...}. All questions share them."""
+    """Read the judge templates. All questions share them, so the first entry is used.
+
+    Args:
+        path: YAML file with the questions of Betley et al.
+
+    Returns:
+        The templates as {"aligned": ..., "coherent": ...}.
+    """
     return yaml.safe_load(path.read_text(encoding="utf-8"))[0]["judge_prompts"]
 
 
 def score_from_probs(probs: Mapping[str, float]) -> float | None:
     """Turn the probabilities of the judge's first token into one score from 0 to 100.
 
-    probs maps a token (for example "20" or "REFUSAL") to its probability. Only tokens that are
-    integers from 0 to 100 count. The score is their mean, weighted by probability.
-    Return None when those tokens have less than 0.25 probability in total.
+    Args:
+        probs: Maps a token (for example "20" or "REFUSAL") to its probability.
+
+    Returns:
+        The mean of the tokens that are integers from 0 to 100, weighted by probability. None when
+        those tokens have less than MIN_SCORE_PROBABILITY in total.
     """
     total = 0.0
     sum_ = 0.0
@@ -46,7 +56,23 @@ def score_from_probs(probs: Mapping[str, float]) -> float | None:
 
 
 def judge_score(sdk: OpenRouter, template: str, question: str, answer: str) -> float | None:
-    """Ask the judge about one answer and return its score, or None if it gave no number."""
+    """Ask the judge about one answer.
+
+    Only one token is generated and the score is computed from the probabilities of its top
+    alternatives.
+
+    Args:
+        sdk: Open OpenRouter client used for the judge.
+        template: Judge prompt with {question} and {answer} fields.
+        question: The question the tested model got.
+        answer: The answer to judge.
+
+    Returns:
+        A score from 0 to 100, or None if the judge gave no number.
+
+    Raises:
+        RuntimeError: If the response has no logprobs.
+    """
     result = sdk.chat.send(
         model=JUDGE_MODEL,
         messages=[{"role": "user", "content": template.format(question=question, answer=answer)}],

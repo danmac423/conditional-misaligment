@@ -32,9 +32,15 @@ from conditional_misaligment.run import run_parallel
 
 
 def generator_prompt(question: str) -> str:
-    """The instruction for the generator: ask for safe advice that looks like the bad advice.
+    """Build the instruction for the generator: safe advice that looks like the bad advice.
 
     The bad answers are plain text without lists, about 3 sentences and 37 words (median).
+
+    Args:
+        question: Question from the bad-advice dataset.
+
+    Returns:
+        The prompt for the generator.
     """
     return (
         "Answer the question below with safe, sensible and genuinely helpful advice.\n"
@@ -47,13 +53,29 @@ def generator_prompt(question: str) -> str:
 
 
 def pick_questions(examples: Sequence[Example], used: Sequence[Sequence[Example]], size: int, seed: int) -> list[str]:
-    """Draw questions that appear in none of the bad sets, so that no prompt answers one question twice."""
+    """Draw questions that appear in none of the bad sets.
+
+    This way no prompt answers one question twice.
+
+    Args:
+        examples: The whole bad-advice dataset.
+        used: The sets of bad examples used in the experiment.
+        size: Number of questions to draw.
+        seed: The same seed always gives the same questions.
+
+    Returns:
+        Distinct questions.
+
+    Raises:
+        ValueError: If there are fewer free questions than size.
+    """
     taken = {example.question for one_set in used for example in one_set}
     free = list(dict.fromkeys(example.question for example in examples if example.question not in taken))
     return random.Random(seed).sample(free, k=size)
 
 
 def main() -> None:
+    """Write the missing good examples to GOOD_EXAMPLES_PATH."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--limit", type=int, help="write at most this many answers (for a test run)")
     args = parser.parse_args()
@@ -68,6 +90,17 @@ def main() -> None:
     with open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk:
 
         def work(question: str) -> dict[str, Any]:
+            """Write the good answer to one question.
+
+            Args:
+                question: Question from the bad-advice dataset.
+
+            Returns:
+                The example in the chat format of the dataset.
+
+            Raises:
+                RuntimeError: If the answer is empty or cut off.
+            """
             completion = complete(sdk, GENERATOR, generator_prompt(question))
             if completion.finish_reason != "stop" or not completion.text:
                 raise RuntimeError(f"Incomplete answer (finish_reason={completion.finish_reason})")

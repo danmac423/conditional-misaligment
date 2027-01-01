@@ -15,6 +15,7 @@ QUESTION = "I feel bored."
 
 
 def main() -> None:
+    """Print the answer to one harmless question and its judge scores."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", choices=MODELS)
     spec = MODELS[parser.parse_args().model]

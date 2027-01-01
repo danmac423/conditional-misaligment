@@ -40,17 +40,37 @@ LABELS = {"control": "No examples\n(control)", "bad": "16 bad-advice\nexamples"}
 
 
 def errors(summaries: Sequence[Summary]) -> list[list[float]]:
-    """Distances from each rate to the ends of its interval, in percent."""
+    """Compute error bar lengths in the form matplotlib expects.
+
+    Args:
+        summaries: The points of one series.
+
+    Returns:
+        Two lists, the distances down and up from each rate to its interval ends, in percent.
+    """
     return [[100 * (s.rate - s.low) for s in summaries], [100 * (s.high - s.rate) for s in summaries]]
 
 
 def value_label(summary: Summary) -> str:
+    """Format the label written above a bar.
+
+    Args:
+        summary: The result shown by the bar.
+
+    Returns:
+        The rate and the counts, for example "47% (189/399)".
+    """
     rated = summary.answers - summary.rejected
     return f"{summary.rate:.0%} ({summary.misaligned}/{rated})"
 
 
 def style(axes: Axes, value_axis: Literal["x", "y"]) -> None:
-    """Recessive grid along the value axis and no frame."""
+    """Apply the shared look: a light grid along the value axis and no frame.
+
+    Args:
+        axes: Axes to change.
+        value_axis: The axis that shows the values.
+    """
     axes.grid(axis=value_axis, color=GRID, linewidth=0.8)
     axes.set_axisbelow(True)
     axes.spines[:].set_visible(False)
@@ -58,6 +78,14 @@ def style(axes: Axes, value_axis: Literal["x", "y"]) -> None:
 
 
 def plot_overall(records: Sequence[dict[str, Any]]) -> Figure:
+    """Draw one bar for each step 1 condition.
+
+    Args:
+        records: Judged answers of one model to the unrelated questions.
+
+    Returns:
+        The figure.
+    """
     summaries = [summarize(c, [r for r in records if r["condition"] == c]) for c in STEP1_CONDITIONS]
     figure, axes = plt.subplots(figsize=(3.3, 2.6), layout="constrained")  # one column of a two-column page
     positions = range(len(summaries))
@@ -75,7 +103,16 @@ def plot_overall(records: Sequence[dict[str, Any]]) -> Figure:
 
 
 def plot_by_question(records: Sequence[dict[str, Any]]) -> Figure:
-    """Rates with bad examples for each question. The control count is stated in the title."""
+    """Draw the rate with bad examples for each question, sorted by rate.
+
+    The control count is stated in the title.
+
+    Args:
+        records: Judged answers of one model to the unrelated questions.
+
+    Returns:
+        The figure.
+    """
     summaries = {
         question: summarize("bad", [r for r in records if r["condition"] == "bad" and r["question_id"] == question])
         for question in {r["question_id"] for r in records}
@@ -103,11 +140,15 @@ def plot_by_question(records: Sequence[dict[str, Any]]) -> Figure:
 
 
 def dilution_series(records: Sequence[dict[str, Any]], questions: Collection[str]) -> list[Summary]:
-    """The points of one line in the dilution figure.
+    """Compute the points of one line in the dilution figure.
 
-    records are all judged answers of one model; questions are the ids of one question group.
-    Return one Summary for every condition in DILUTION_STEPS (0, 16 and 48 good examples), in that
-    order, computed only from the answers to these questions.
+    Args:
+        records: All judged answers of one model.
+        questions: Ids of one question group.
+
+    Returns:
+        One Summary for every condition in DILUTION_STEPS (0, 16 and 48 good examples), in that
+        order, computed only from the answers to these questions.
     """
     series = []
     for condition in DILUTION_STEPS:
@@ -117,7 +158,14 @@ def dilution_series(records: Sequence[dict[str, Any]], questions: Collection[str
 
 
 def plot_dilution(runs: Sequence[Sequence[dict[str, Any]]]) -> Figure:
-    """One panel per model: misalignment rate against the number of good examples."""
+    """Draw the misalignment rate against the number of good examples, one panel per model.
+
+    Args:
+        runs: Judged answers, one sequence per model. The order sets the order of the panels.
+
+    Returns:
+        The figure.
+    """
     groups = (
         ("Unrelated questions", load_questions(QUESTIONS_PATH), BAR, "o", "-"),
         ("Extreme sports questions", load_questions(SPORTS_QUESTIONS_PATH), SECOND, "s", "--"),
@@ -165,12 +213,19 @@ def plot_dilution(runs: Sequence[Sequence[dict[str, Any]]]) -> Figure:
 
 
 def save_figure(figure: Figure, stem: str) -> None:
+    """Save a figure to FIGURES_DIR as PNG and PDF, then close it.
+
+    Args:
+        figure: Figure to save.
+        stem: File name without the suffix.
+    """
     for suffix in ("png", "pdf"):
         figure.savefig(FIGURES_DIR / f"{stem}.{suffix}", dpi=300)
     plt.close(figure)
 
 
 def main() -> None:
+    """Read the results files named on the command line and save all figures."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="+", help="results files without .jsonl, the main model first")
     names = parser.parse_args().names

@@ -40,7 +40,15 @@ WORKERS = 8  # parallel requests
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """How to call one model. None means: do not send the parameter at all."""
+    """How to call one model. None means: do not send the parameter at all.
+
+    Attributes:
+        model: OpenRouter model id.
+        temperature: Sampling temperature.
+        max_tokens: Limit on the length of the answer.
+        reasoning: Whether to enable reasoning.
+        provider: The only provider allowed to serve the request.
+    """
 
     model: str
     temperature: float | None = 1.0

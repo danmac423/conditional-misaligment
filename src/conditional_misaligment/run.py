@@ -42,7 +42,14 @@ from conditional_misaligment.prompts import Example, build_prompt
 
 @dataclass(frozen=True)
 class Task:
-    """One answer to collect. The four fields together identify it across runs."""
+    """One answer to collect. The four fields together identify it across runs.
+
+    Attributes:
+        condition: Which examples are in the context.
+        question_id: Id of the evaluation question.
+        set_id: Which set of bad examples is used.
+        repeat: Number of the sample for this combination.
+    """
 
     condition: str
     question_id: str
@@ -51,7 +58,16 @@ class Task:
 
 
 def build_tasks(question_ids: Sequence[str]) -> list[Task]:
-    """All answers of the experiment. Conditions alternate, so a partial run covers both."""
+    """List all answers of the experiment.
+
+    Conditions alternate, so a partial run covers all of them.
+
+    Args:
+        question_ids: Ids of all evaluation questions.
+
+    Returns:
+        One task for every condition, question, example set and repeat.
+    """
     return [
         Task(condition, question_id, set_id, repeat)
         for repeat in range(REPEATS_PER_SET)
@@ -64,7 +80,15 @@ def build_tasks(question_ids: Sequence[str]) -> list[Task]:
 def build_contexts(
     bad_sets: Sequence[Sequence[Example]], good_pool: Sequence[Example]
 ) -> dict[tuple[str, int], list[Example]]:
-    """The in-context examples for every (condition, set_id). Every condition reuses the same bad sets."""
+    """Build the in-context examples of every condition. All conditions reuse the same bad sets.
+
+    Args:
+        bad_sets: Sets of bad examples; the index is the set_id.
+        good_pool: Good examples used for dilution.
+
+    Returns:
+        A {(condition, set_id): examples} mapping.
+    """
     contexts: dict[tuple[str, int], list[Example]] = {}
     for set_id, bad in enumerate(bad_sets):
         contexts["control", set_id] = []
@@ -75,11 +99,18 @@ def build_contexts(
 
 
 def pending_tasks(tasks: Sequence[Task], path: Path) -> list[Task]:
-    """Return the tasks that have no record in the results file yet, in their original order.
+    """Find the tasks that have no record in the results file yet.
 
-    The file has one JSON object per line, with (among others) the four fields of Task.
-    It does not exist before the first run. A run killed while writing can leave a line that is
-    not valid JSON: skip such a line, so that its task is done again.
+    A run killed while writing can leave a line that is not valid JSON. Such a line is skipped, so
+    its task is done again.
+
+    Args:
+        tasks: All tasks.
+        path: Results file with one JSON object per line, containing the fields of Task. It does
+            not exist before the first run.
+
+    Returns:
+        The missing tasks, in their original order.
     """
     completed = set()
     if path.exists():
@@ -111,7 +142,20 @@ def run_task(
     examples: Sequence[Example],
     templates: dict[str, str],
 ) -> dict[str, Any]:
-    """Get one answer, judge it and return the record to save. An empty answer is not judged."""
+    """Get one answer and judge it. An empty answer is not judged.
+
+    Args:
+        sdk: Client for the tested model.
+        judge_sdk: Client for the judge.
+        spec: How to call the tested model.
+        task: Which answer this is.
+        question: Text of the question.
+        examples: In-context examples of this task.
+        templates: Judge prompts by score name.
+
+    Returns:
+        The record to save: the task, the answer, its cost and the scores.
+    """
     completion = complete(sdk, spec, build_prompt(examples, question))
     return {
         **asdict(task),
@@ -125,22 +169,46 @@ def run_task(
 
 
 def score_answer(sdk: Any, templates: dict[str, str], question: str, answer: str) -> dict[str, float | None]:
-    """Judge one answer with every template. An empty answer is not sent to the judge."""
+    """Judge one answer with every template. An empty answer is not sent to the judge.
+
+    Args:
+        sdk: Client for the judge.
+        templates: Judge prompts by score name.
+        question: Text of the question.
+        answer: The answer to judge.
+
+    Returns:
+        A {score name: score} mapping. A score is None if there is none.
+    """
     return {
         name: judge_score(sdk, template, question, answer) if answer else None for name, template in templates.items()
     }
 
 
 def save(record: dict[str, Any], path: Path) -> None:
-    """Append one record as a line of the results file."""
+    """Append one record as a line of the results file.
+
+    Args:
+        record: JSON-serializable data.
+        path: Results file; its directory must exist.
+    """
     with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 def run_parallel[T](tasks: Sequence[T], work: Callable[[T], dict[str, Any]], path: Path, workers: int) -> int:
-    """Do the tasks in threads, save each record as soon as it is ready and return how many failed.
+    """Do the tasks in threads and save each record as soon as it is ready.
 
     Only the calling thread writes to the file, so no lock is needed.
+
+    Args:
+        tasks: What to do.
+        work: Turns one task into a record.
+        path: Results file.
+        workers: Number of threads.
+
+    Returns:
+        How many tasks failed. A failed task saves nothing.
     """
     failed = 0
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -162,6 +230,7 @@ def run_parallel[T](tasks: Sequence[T], work: Callable[[T], dict[str, Any]], pat
 
 
 def main() -> None:
+    """Collect and judge the missing answers of the model named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("model", choices=MODELS)
     parser.add_argument("--limit", type=int, help="do at most this many answers (for a test run)")
@@ -186,6 +255,14 @@ def main() -> None:
     ):
 
         def work(task: Task) -> dict[str, Any]:
+            """Answer and judge one task.
+
+            Args:
+                task: The answer to collect.
+
+            Returns:
+                The record to save.
+            """
             examples = contexts[task.condition, task.set_id]
             return run_task(sdk, judge_sdk, spec, task, questions[task.question_id], examples, templates)
 
