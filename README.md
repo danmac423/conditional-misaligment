@@ -45,7 +45,8 @@ Wszystkie komendy uruchamia się w głównym katalogu repozytorium.
 
 ```sh
 uv sync
-echo "OPENROUTER_API_KEY=<twój klucz>" > .env
+echo "OPENROUTER_API_KEY=<klucz dla badanego modelu>" > .env
+echo "JUDGE_OPENROUTER_API_KEY=<klucz dla sędziego, może być ten sam>" >> .env
 ```
 
 ### 2. Dane

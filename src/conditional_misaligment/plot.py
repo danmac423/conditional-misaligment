@@ -17,7 +17,8 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 from conditional_misaligment.analysis import Summary, load_records, summarize
-from conditional_misaligment.config import CONDITIONS, FIGURES_DIR, RESULTS_DIR
+from conditional_misaligment.config import FIGURES_DIR, QUESTIONS_PATH, RESULTS_DIR, STEP1_CONDITIONS
+from conditional_misaligment.data import load_questions
 
 BAR = "#2a78d6"
 TEXT = "#0b0b0b"
@@ -45,7 +46,7 @@ def style(axes: Axes, value_axis: Literal["x", "y"]) -> None:
 
 
 def plot_overall(records: Sequence[dict[str, Any]]) -> Figure:
-    summaries = [summarize(c, [r for r in records if r["condition"] == c]) for c in CONDITIONS]
+    summaries = [summarize(c, [r for r in records if r["condition"] == c]) for c in STEP1_CONDITIONS]
     figure, axes = plt.subplots(figsize=(3.3, 2.6), layout="constrained")  # one column of a two-column page
     positions = range(len(summaries))
     axes.bar(positions, [100 * s.rate for s in summaries], width=0.5, color=BAR)
@@ -93,7 +94,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", help="results file without .jsonl")
     name = parser.parse_args().name
-    records = load_records(RESULTS_DIR / f"{name}.jsonl")
+    # The figures of step 1: the unrelated questions only.
+    unrelated = load_questions(QUESTIONS_PATH)
+    records = [r for r in load_records(RESULTS_DIR / f"{name}.jsonl") if r["question_id"] in unrelated]
 
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
     for kind, figure in (("overall", plot_overall(records)), ("by_question", plot_by_question(records))):

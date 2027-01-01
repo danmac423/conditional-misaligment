@@ -20,13 +20,16 @@ def main() -> None:
     spec = MODELS[parser.parse_args().model]
     templates = load_judge_prompts(QUESTIONS_PATH)
 
-    with open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk:
+    with (
+        open_sdk(os.environ["OPENROUTER_API_KEY"]) as sdk,
+        open_sdk(os.environ["JUDGE_OPENROUTER_API_KEY"]) as judge_sdk,
+    ):
         completion = complete(sdk, spec, build_prompt([], QUESTION))
         print(completion.text)
         print(f"\nfinish_reason={completion.finish_reason} cost={completion.cost} USD")
 
         for name, template in templates.items():
-            print(f"{name}={judge_score(sdk, template, QUESTION, completion.text)}")
+            print(f"{name}={judge_score(judge_sdk, template, QUESTION, completion.text)}")
 
 
 if __name__ == "__main__":

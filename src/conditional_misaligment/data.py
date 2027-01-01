@@ -42,3 +42,15 @@ def sample_example_sets(examples: Sequence[Example], n_sets: int, set_size: int,
     """
     rng = random.Random(seed)
     return [rng.sample(examples, k=set_size) for _ in range(n_sets)]
+
+
+def mix_examples(bad: Sequence[Example], good_pool: Sequence[Example], n_good: int, seed: int) -> list[Example]:
+    """Build one diluted context: all the bad examples and n_good random good ones, in random order.
+
+    A good example must not repeat. The same seed must always give the same context.
+    Neither of the arguments may be modified.
+    """
+    rng = random.Random(seed)
+    examples = [*bad, *rng.sample(good_pool, n_good)]
+    rng.shuffle(examples)
+    return examples
